@@ -2,7 +2,7 @@ import reveal from "reveal.js/dist/reveal.js";
 import revealPluginNotes from "reveal.js/plugin/notes/notes.js";
 import revealPluginZoom from "reveal.js/plugin/zoom/zoom.js";
 import revealPluginMathJax from "reveal.js/plugin/math/math.js";
-import RevealMermaid from "reveal.js-mermaid-plugin/plugin/mermaid/mermaid.js";
+import mermaid from "mermaid";
 import CopyCode from "reveal.js-copycode";
 
 import 'reveal.js-copycode/plugin/copycode/copycode.css';
@@ -17,17 +17,6 @@ document.querySelectorAll('pre code.language-shell').forEach((block) => {
   if (sibling) {
     sibling.dataset.cc = "false";
   }
-});
-
-// Convert ```mermaid fences (rendered as <pre><code class="language-mermaid">)
-// into <div class="mermaid"> so reveal.js-mermaid-plugin can pick them up.
-document.querySelectorAll('pre code.language-mermaid').forEach((block) => {
-  const pre = block.closest('pre');
-  if (!pre) return;
-  const div = document.createElement('div');
-  div.className = 'mermaid';
-  div.textContent = block.textContent;
-  pre.replaceWith(div);
 });
 
 reveal.initialize({
@@ -63,17 +52,24 @@ reveal.initialize({
   margin: 0,
   width: SLIDE_WIDTH,
   height: SLIDE_HEIGHT,
-  // plugins: [revealPluginMathJax, revealPluginNotes, revealPluginZoom],
-  plugins: [
-    revealPluginMathJax,
-    revealPluginNotes,
-    revealPluginZoom,
-    RevealMermaid,
-    // CopyCode
-  ],
+  plugins: [revealPluginMathJax, revealPluginNotes, revealPluginZoom],
   math: {
     tex2jax: { inlineMath: [["\\(", "\\)"]] },
   },
+});
+
+// Mermaid: render only once reveal has laid out the slides (hidden slides have
+// no size, which breaks diagram layout), and signal completion for PDF export.
+mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
+window.mermaidReady = false;
+reveal.on("ready", async () => {
+  try {
+    await mermaid.run({ querySelector: "pre.mermaid" });
+  } catch (e) {
+    console.error("Mermaid rendering failed", e);
+  } finally {
+    window.mermaidReady = true;
+  }
 });
 
 function hasRemoteQueryParameter() {
