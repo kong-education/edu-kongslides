@@ -19,57 +19,72 @@ document.querySelectorAll('pre code.language-shell').forEach((block) => {
   }
 });
 
-reveal.initialize({
-  controls: true,
-  progress: true,
-  history: true,
-  center: false,
-  transition: "fade", // default/cube/page/concave/zoom/linear/fade/none
-  backgroundTransition: "fade",
-  slideNumber: false,
-  mouseWheel: true,
-  keyboard: {
-    37: function leftArrow() {
-      if (isRemoteMode()) Reveal.prev();
-      else Reveal.left();
+const initReveal = () =>
+  reveal.initialize({
+    controls: true,
+    progress: true,
+    history: true,
+    center: false,
+    transition: "fade", // default/cube/page/concave/zoom/linear/fade/none
+    backgroundTransition: "fade",
+    slideNumber: false,
+    mouseWheel: true,
+    keyboard: {
+      37: function leftArrow() {
+        if (isRemoteMode()) Reveal.prev();
+        else Reveal.left();
+      },
+      38: function upArrow() {
+        if (isRemoteMode()) Reveal.prev();
+        else Reveal.up();
+      },
+      39: function rightArrow() {
+        if (isRemoteMode()) Reveal.next();
+        else Reveal.right();
+      },
+      40: function downArrow() {
+        if (isRemoteMode()) Reveal.next();
+        else Reveal.down();
+      },
+      82: function rKey() {
+        toggleRemoteMode();
+      },
     },
-    38: function upArrow() {
-      if (isRemoteMode()) Reveal.prev();
-      else Reveal.up();
+    margin: 0,
+    width: SLIDE_WIDTH,
+    height: SLIDE_HEIGHT,
+    plugins: [revealPluginMathJax, revealPluginNotes, revealPluginZoom],
+    math: {
+      tex2jax: { inlineMath: [["\\(", "\\)"]] },
     },
-    39: function rightArrow() {
-      if (isRemoteMode()) Reveal.next();
-      else Reveal.right();
-    },
-    40: function downArrow() {
-      if (isRemoteMode()) Reveal.next();
-      else Reveal.down();
-    },
-    82: function rKey() {
-      toggleRemoteMode();
-    },
-  },
-  margin: 0,
-  width: SLIDE_WIDTH,
-  height: SLIDE_HEIGHT,
-  plugins: [revealPluginMathJax, revealPluginNotes, revealPluginZoom],
-  math: {
-    tex2jax: { inlineMath: [["\\(", "\\)"]] },
-  },
-});
+  });
 
-// Mermaid: render only once reveal has laid out the slides (hidden slides have
-// no size, which breaks diagram layout), and signal completion for PDF export.
+// Mermaid: render every diagram BEFORE reveal starts. reveal hides all but the
+// current slide (display:none), and mermaid measures text to size a diagram, so
+// rendering in place yields blank diagrams ("translate(undefined, NaN)").
+// mermaid.render() draws into its own visible, detached container instead.
 mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
 window.mermaidReady = false;
-reveal.on("ready", async () => {
-  try {
-    await mermaid.run({ querySelector: "pre.mermaid" });
-  } catch (e) {
-    console.error("Mermaid rendering failed", e);
-  } finally {
-    window.mermaidReady = true;
+
+async function renderMermaidDiagrams() {
+  const blocks = [...document.querySelectorAll("pre.mermaid")];
+  for (const [i, el] of blocks.entries()) {
+    try {
+      const { svg, bindFunctions } = await mermaid.render(
+        `mermaid-diagram-${i}`,
+        el.textContent
+      );
+      el.innerHTML = svg;
+      if (bindFunctions) bindFunctions(el);
+    } catch (e) {
+      console.error("Mermaid rendering failed", e);
+    }
   }
+}
+
+renderMermaidDiagrams().finally(() => {
+  window.mermaidReady = true;
+  initReveal();
 });
 
 function hasRemoteQueryParameter() {
