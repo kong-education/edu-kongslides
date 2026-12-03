@@ -2,7 +2,7 @@ import reveal from "reveal.js/dist/reveal.js";
 import revealPluginNotes from "reveal.js/plugin/notes/notes.js";
 import revealPluginZoom from "reveal.js/plugin/zoom/zoom.js";
 import revealPluginMathJax from "reveal.js/plugin/math/math.js";
-import RevealMermaid from "reveal.js-mermaid-plugin/plugin/mermaid/mermaid.js";
+import mermaid from "mermaid";
 import CopyCode from "reveal.js-copycode";
 
 import 'reveal.js-copycode/plugin/copycode/copycode.css';
@@ -19,61 +19,72 @@ document.querySelectorAll('pre code.language-shell').forEach((block) => {
   }
 });
 
-// Convert ```mermaid fences (rendered as <pre><code class="language-mermaid">)
-// into <div class="mermaid"> so reveal.js-mermaid-plugin can pick them up.
-document.querySelectorAll('pre code.language-mermaid').forEach((block) => {
-  const pre = block.closest('pre');
-  if (!pre) return;
-  const div = document.createElement('div');
-  div.className = 'mermaid';
-  div.textContent = block.textContent;
-  pre.replaceWith(div);
-});
+const initReveal = () =>
+  reveal.initialize({
+    controls: true,
+    progress: true,
+    history: true,
+    center: false,
+    transition: "fade", // default/cube/page/concave/zoom/linear/fade/none
+    backgroundTransition: "fade",
+    slideNumber: false,
+    mouseWheel: true,
+    keyboard: {
+      37: function leftArrow() {
+        if (isRemoteMode()) Reveal.prev();
+        else Reveal.left();
+      },
+      38: function upArrow() {
+        if (isRemoteMode()) Reveal.prev();
+        else Reveal.up();
+      },
+      39: function rightArrow() {
+        if (isRemoteMode()) Reveal.next();
+        else Reveal.right();
+      },
+      40: function downArrow() {
+        if (isRemoteMode()) Reveal.next();
+        else Reveal.down();
+      },
+      82: function rKey() {
+        toggleRemoteMode();
+      },
+    },
+    margin: 0,
+    width: SLIDE_WIDTH,
+    height: SLIDE_HEIGHT,
+    plugins: [revealPluginMathJax, revealPluginNotes, revealPluginZoom],
+    math: {
+      tex2jax: { inlineMath: [["\\(", "\\)"]] },
+    },
+  });
 
-reveal.initialize({
-  controls: true,
-  progress: true,
-  history: true,
-  center: false,
-  transition: "fade", // default/cube/page/concave/zoom/linear/fade/none
-  backgroundTransition: "fade",
-  slideNumber: false,
-  mouseWheel: true,
-  keyboard: {
-    37: function leftArrow() {
-      if (isRemoteMode()) Reveal.prev();
-      else Reveal.left();
-    },
-    38: function upArrow() {
-      if (isRemoteMode()) Reveal.prev();
-      else Reveal.up();
-    },
-    39: function rightArrow() {
-      if (isRemoteMode()) Reveal.next();
-      else Reveal.right();
-    },
-    40: function downArrow() {
-      if (isRemoteMode()) Reveal.next();
-      else Reveal.down();
-    },
-    82: function rKey() {
-      toggleRemoteMode();
-    },
-  },
-  margin: 0,
-  width: SLIDE_WIDTH,
-  height: SLIDE_HEIGHT,
-  // plugins: [revealPluginMathJax, revealPluginNotes, revealPluginZoom],
-  plugins: [
-    revealPluginMathJax,
-    revealPluginNotes,
-    revealPluginZoom,
-    RevealMermaid,
-    // CopyCode
-  ],
-  math: {
-    tex2jax: { inlineMath: [["\\(", "\\)"]] },
-  },
+// Mermaid: render every diagram BEFORE reveal starts. reveal hides all but the
+// current slide (display:none), and mermaid measures text to size a diagram, so
+// rendering in place yields blank diagrams ("translate(undefined, NaN)").
+// mermaid.render() draws into its own visible, detached container instead.
+mermaid.initialize({ startOnLoad: false, securityLevel: "loose" });
+window.mermaidReady = false;
+
+async function renderMermaidDiagrams() {
+  const blocks = [...document.querySelectorAll("pre.mermaid")];
+  for (const [i, el] of blocks.entries()) {
+    try {
+      const { svg, bindFunctions } = await mermaid.render(
+        `mermaid-diagram-${i}`,
+        el.textContent
+      );
+      el.innerHTML = svg;
+      if (bindFunctions) bindFunctions(el);
+    } catch (e) {
+      console.error("Mermaid rendering failed", e);
+    }
+  }
+}
+
+renderMermaidDiagrams().finally(() => {
+  window.mermaidReady = true;
+  initReveal();
 });
 
 function hasRemoteQueryParameter() {

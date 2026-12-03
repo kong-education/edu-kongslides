@@ -1,11 +1,34 @@
+const fs = require("fs");
+const path = require("path");
 const { marked } = require("marked");
 const Prism = require("prismjs");
 require("prismjs/components/")();
 const { PART_SEPARATOR } = require("./json-parts-loader");
 
+const SVG_SRC_PLACEHOLDER =
+  /<div\s+data-svg-src="([^"]+)"\s*>\s*<\/div>/g;
+
+/**
+ * Replaces <div data-svg-src="path/to/snippet.html"></div> placeholders with
+ * the content of the referenced snippet file (path relative to baseDir).
+ * @param {string} markdown
+ * @param {string} baseDir
+ * @param {(file: string) => void} [onDependency]
+ */
+function inlineSvgSnippets(markdown, baseDir, onDependency) {
+  return markdown.replace(SVG_SRC_PLACEHOLDER, (_match, src) => {
+    const file = path.resolve(baseDir, src);
+    if (onDependency) onDependency(file);
+    return fs.readFileSync(file, "utf8").trim();
+  });
+}
+
 /** @type {import("webpack").LoaderDefinitionFunction<{ materialVersion: string }, {}>} */
 module.exports = function (content) {
   const options = this.getOptions();
+  content = inlineSvgSnippets(content, this.context, (file) =>
+    this.addDependency(file)
+  );
   return content
     .split(PART_SEPARATOR)
     .map((part, index) =>
@@ -221,6 +244,7 @@ function createMarkdownSlide(content, options) {
       },
     },
     highlight(code, lang) {
+      if (lang === "mermaid") return escapeHtml(code);
       const prismLang = Prism.languages[lang] || Prism.languages.clike;
       return Prism.highlight(code, prismLang);
     },
@@ -228,11 +252,28 @@ function createMarkdownSlide(content, options) {
   });
   content = marked(content);
 
+  // render ```mermaid fences as <pre class="mermaid"> for the client-side mermaid runtime
+  content = convertMermaidBlocks(content);
+
   // prevent script tags in plain markdown
   content = content.replace(/<script>/g, SCRIPT_START_PLACEHOLDER);
   content = content.replace(/<\/script>/g, SCRIPT_END_PLACEHOLDER);
 
   return content;
+}
+
+function escapeHtml(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function convertMermaidBlocks(html) {
+  return html.replace(
+    /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g,
+    '<pre class="mermaid">$1</pre>'
+  );
 }
 
 function getSlidifyOptions(options) {
@@ -245,3 +286,5 @@ function getSlidifyOptions(options) {
 }
 
 module.exports.handleDotElementRevealSyntax = handleDotElementRevealSyntax;
+module.exports.inlineSvgSnippets = inlineSvgSnippets;
+module.exports.convertMermaidBlocks = convertMermaidBlocks;
