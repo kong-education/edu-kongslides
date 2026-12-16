@@ -291,13 +291,13 @@ cli(
       type: "number",
       describe:
         "Forwarded to Reveal.js. See https://revealjs.com/presentation-size/.",
-      default: 1420,
+      default: 1920,
     })
     .option("slideHeight", {
       type: "number",
       describe:
         "Forwarded to Reveal.js. See https://revealjs.com/presentation-size/.",
-      default: 800,
+      default: 1080,
     })
     .demandCommand(1, 1, "One command must be specified")
     .strict()

@@ -20,7 +20,7 @@ document.querySelectorAll('pre code.language-shell').forEach((block) => {
   }
 });
 
-// Mermaid is themed per slide, at render time. Dark slides (theme-dark, the default)
+// Mermaid is themed per slide, at render time. Dark slides (theme-dark)
 // get a light edge/arrow palette so connectors stay visible on the navy background;
 // light slides keep Mermaid's default look untouched. The slide markdown is never
 // modified: the choice is made here and passed to Mermaid as an init directive on the
@@ -57,9 +57,9 @@ function isDarkSlide(el) {
   const cls = section ? section.className : "";
   if (/theme-dark/.test(cls)) return true;
   if (/theme-(electric|bay|white)/.test(cls)) return false;
-  // No theme class: judge by the --bg the slide would get (the stylesheet default is dark).
+  // No theme class: judge by the --bg the slide would get (the stylesheet default is light).
   const bg = getComputedStyle(section || el).getPropertyValue("--bg");
-  return bg ? luminance(bg) < 0.4 : true;
+  return bg ? luminance(bg) < 0.4 : false;
 }
 
 function themeMermaidSource(el, source) {
@@ -82,20 +82,57 @@ function themeMermaidSource(el, source) {
     `M${W / 2 - 14} ${H - m}H${W / 2 + 14}M${W / 2} ${H - m}V${H - m - 24}`,
     tSide(m, H / 2, 1), tSide(W - m, H / 2, -1),
   ].join("");
+  // Light-template frame (lines + crosses at a 67px inset) and footer text.
+  const f = 67, fx = W - f, fyb = H - f - 1;
+  const cr = (x, y) => `M${x - 12} ${y}H${x + 12}M${x} ${y - 12}V${y + 12}`;
+  const frame =
+    `<svg class="kong-frame" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">` +
+    `<path d="M${f} -3000V${H + 3000}M${fx} -3000V${H + 3000}M-3000 ${f}H${W + 3000}M-3000 ${fyb}H${W + 3000}"/>` +
+    `<path class="cross" d="${[cr(f, f), cr(fx, f), cr(f, fyb), cr(fx, fyb)].join("")}"/>` +
+    `<path class="tk" d="M1367 67V346M67 346H${W + 3000}M-3000 346H67"/>` +
+    `<path class="tl" d="M70 207H1103M70 649H1103M-3000 895H1103M1103 68V1012M393 895V1012M398 68V207"/>` +
+    `<path class="tl cross" d="${[cr(398, 68), cr(398, 207), cr(1103, 68), cr(1103, 207), cr(1103, 649), cr(70, 895), cr(393, 895), cr(1103, 895), cr(393, 1012), cr(1103, 1012)].join("")}"/></svg>` +
+    '<div class="kong-wordmark"><svg viewBox="0 0 1786 666" preserveAspectRatio="none"><text x="-45" y="548" font-size="790" textLength="1866" lengthAdjust="spacingAndGlyphs">Kong</text></svg></div><div class="kong-title-logo"><svg viewBox="0 0 153 137"><use href="#kong-logo"/></svg>Kong</div>' +
+    '<div class="kong-footer"><span class="k-tag">AI CONNECTIVITY</span><span>© Kong Inc.</span><span class="k-conf">CONFIDENTIAL</span></div>';
+
   const chrome =
     '<div class="kong-chrome" aria-hidden="true">' +
     '<svg class="kong-logo"><use href="#kong-logo"/></svg>' +
     `<svg class="kong-marks" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${marks}"/></svg>` +
+    frame +
     "</div>";
 
+  const leaves = [...document.querySelectorAll(".reveal .slides section")].filter((x) => !x.querySelector("section"));
+  const firstSlide = leaves[0];
+  const lastSlide = leaves[leaves.length - 1];
   document.querySelectorAll(".reveal .slides section").forEach((s) => {
     if (s.querySelector("section")) return; // vertical stack parent
     let theme = (s.className.match(/theme-(dark|electric|bay|white)/) || [])[0];
     if (!theme) {
-      theme = "theme-dark";
+      theme = "theme-white";
       s.classList.add(theme);
     }
     if (!s.hasAttribute("data-state")) s.setAttribute("data-state", theme);
+    // Position decides the bookends: the first slide is always the title slide (3D spiral art)
+    // and the last is always the thank-you slide (3D torus), unless the slide names its own
+    // layout-*. Other chapter slides marked class="page-title" get the section look.
+    if (!/\blayout-/.test(s.className)) {
+      if (s === firstSlide) s.classList.add("layout-title");
+      else if (s === lastSlide) s.classList.add("layout-thanks");
+      else if (s.classList.contains("page-title")) s.classList.add("layout-section");
+    }
+    if (s.classList.contains("layout-title")) {
+      // Panel height and title font size are fixed in CSS, whatever the title length.
+      const h2 = s.querySelector("h2");
+      if (h2 && !h2.querySelector(".k-lime")) {
+        h2.innerHTML = h2.textContent.trim().replace(/^(\S+)/, '<span class="k-lime">$1</span>');
+      }
+      const meta = s.querySelector("p.meta");
+      if (meta && !meta.querySelector(".m-date")) {
+        const [d, ...r] = meta.textContent.split("|");
+        meta.innerHTML = `<span class="m-date">${d.trim()}</span><span class="m-spk">${r.join("|").trim()}</span>`;
+      }
+    }
     if (!s.classList.contains("no-chrome")) s.insertAdjacentHTML("afterbegin", chrome);
   });
 })();
